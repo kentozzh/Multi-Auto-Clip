@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>本地配置 | 剪辑工作台</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script defer src="/static/defaults.js"></script>
+  <script defer src="/static/settings.js"></script>
+  <script defer src="/static/hardware.js"></script>
+</head>
+<body>
+<header>
+  <div class="toolbar">
+    <div class="brand">
+      <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><path d="M2 4h32v28H2z"/><path d="M7 10h7l5 7-5 8H7l5-8zm13 0h7l5 7-5 8h-7l5-8z"/></svg>
+      剪辑工作台 <span>Multi Auto Clip</span>
+    </div>
+    <a href="/" id="returnDesk">返回工作台</a>
+  </div>
+</header>
+<main class="devicePage">
+  <h1>本地配置</h1>
+  <section id="hardware" aria-labelledby="hardwareTitle">
+    <div class="hwHead">
+      <h2 id="hardwareTitle">硬件检测</h2>
+      <span id="sampleTime" class="sub" role="status">正在读取本机配置…</span>
+      <button type="button" id="detect" disabled>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg>重新检测
+      </button>
+    </div>
+    <div id="hwResult" hidden>
+      <dl class="hwFacts">
+        <div><dt>处理器</dt><dd id="hwCpu"></dd><dd id="cpuLoad"></dd></div>
+        <div><dt>显卡</dt><dd id="hwGpu"></dd><dd id="gpuLoad"></dd></div>
+        <div><dt>内存</dt><dd id="hwRam"></dd></div>
+        <div><dt>显存</dt><dd id="hwVram"></dd></div>
+      </dl>
+      <p id="hwSystem"></p>
+      <div id="hwAdvice" aria-live="polite">
+        <div class="hwChecks">
+          <div><strong>CPU 兼容版</strong><span id="cpuCheck"></span><small id="cpuWhy"></small></div>
+          <div><strong>GPU 高性能版</strong><span id="gpuCheck"></span><small id="gpuWhy"></small></div>
+        </div>
+        <div class="hwChoice">
+          <div class="wide"><strong id="suggestion"></strong><small id="suggestionWhy"></small></div>
+          <button type="button" id="useSuggestion" hidden>填入建议</button>
+        </div>
+      </div>
+      <p id="fillHint" role="status" hidden></p>
+      <p class="hwNote"><span id="hwScope"></span>磁盘须留出 10 GiB 安全余量，实际用量在导入后核算。检测不会切换版本或调用百炼。</p>
+    </div>
+  </section>
+  <form id="defaultsForm">
+    <h2>新建任务默认值</h2>
+    <p>保存在当前浏览器，制作前可单独调整。已确认的任务不受影响。</p>
+    <fieldset>
+      <legend>默认勾选</legend>
+      <div class="outputChoices">
+        <label><input type="checkbox" id="defaultMix">混剪</label>
+        <label><input type="checkbox" id="defaultHighlight">独立高光</label>
+        <label><input type="checkbox" id="defaultPrefixed">高光接原片</label>
+      </div>
+    </fieldset>
+    <div class="defaultFields">
+      <div>
+        <label for="targetRule">高光目标条数</label>
+        <select id="targetRule">
+          <option value="episodes">按短剧集数</option>
+          <option value="half">集数 ÷ 2（向上取整）</option>
+          <option value="fixed">自定义固定数量</option>
+        </select>
+        <div id="fixedField" hidden>
+          <label for="fixedTarget">固定条数</label>
+          <input id="fixedTarget" type="number" min="1" max="9007199254740991" step="1" required disabled placeholder="请输入正整数">
+        </div>
+      </div>
+      <div>
+        <label for="defaultMode">启动方式</label>
+        <select id="defaultMode" aria-describedby="modeHint">
+          <option value="auto">跟随系统</option>
+          <option value="relay">多剧错峰接力</option>
+          <option value="staggered">首片错峰并行</option>
+          <option value="sequential">顺序分发</option>
+        </select>
+        <small id="modeHint">多剧错峰接力需三项全选。当前任务不支持所选方式时，自动使用可用方式。</small>
+      </div>
+    </div>
+    <div class="line">
+      <button type="submit" class="primary">保存任务默认值</button>
+      <span role="status" class="wide sub" id="defaultsState"></span>
+    </div>
+  </form>
+  <form id="keyForm" hidden autocomplete="off" method="post">
+    <h2>阿里云百炼 API Key</h2>
+    <p id="keySummary"></p>
+    <fieldset disabled>
+      <legend>密钥来源</legend>
+      <div class="outputChoices">
+        <label><input type="radio" name="source" value="environment">系统环境变量</label>
+        <label><input type="radio" name="source" value="custom">手动配置</label>
+      </div>
+      <div id="keyField" hidden>
+        <label for="apiKey">API Key</label>
+        <input id="apiKey" type="password" maxlength="512" autocomplete="new-password" spellcheck="false"
+               required disabled placeholder="请输入阿里云百炼 API Key">
+      </div>
+      <small id="keyHint"></small>
+    </fieldset>
+    <p>测试仅查询百炼模型列表。保存后会重启本地服务，CPU 和 GPU 版共用密钥。</p>
+    <div class="line">
+      <button type="submit" class="primary" disabled>保存并应用</button>
+      <button type="button" id="testKey" disabled>测试连接</button>
+      <span role="status" class="wide sub" id="keyState"></span>
+    </div>
+  </form>
+  <form class="sheet" id="deviceForm">
+    <fieldset disabled>
+      <legend>运行版本</legend>
+      <label><input type="radio" name="device" value="gpu">
+        <span><strong>GPU 高性能版</strong><small>使用 NVIDIA 显卡加速语音识别和视频编码，支持错峰并行与多剧接力。</small></span>
+        <b hidden>使用中</b>
+      </label>
+      <label><input type="radio" name="device" value="cpu">
+        <span><strong>CPU 兼容版</strong><small>无需独立显卡。使用 CPU 识别语音和编码视频，先完成混剪，再顺序导出高光和接原片版本。</small></span>
+        <b hidden>使用中</b>
+      </label>
+    </fieldset>
+    <p>两个版本均需联网调用百炼分析剧情。切换会重启本地服务。两个版本分别保留任务与素材，切回即可查看。成片都保存在 output 目录。</p>
+    <div class="line">
+      <button type="submit" class="primary" disabled>保存并切换</button>
+      <span role="status" class="wide sub" id="state">正在检查本地服务…</span>
+    </div>
+  </form>
+</main>
+</body>
+</html>

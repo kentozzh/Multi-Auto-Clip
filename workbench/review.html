@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' file:">
+<meta name="description" content="逐份播放本地归档成片，检查剧情、字幕、声音和剪口并导出检查记录。">
+<title>成片抽检 | 本地归档</title>
+<style>
+:root {
+  color-scheme: dark;
+  --color-paper: #111318;
+  --color-paper-2: #181b21;
+  --color-well: #0d0f13;
+  --color-ink: #f1f3f6;
+  --color-muted: #a3aab6;
+  --color-edge: #6f7886;
+  --color-rule: #30343e;
+  --color-accent: #bded83;
+  --color-accent-ink: #12302d;
+  --color-focus: #d7ffab;
+  --metal-hi: #303540;
+  --metal-lo: #252932;
+  --font-body: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --radius-part: 8px;
+}
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { scrollbar-color: var(--color-edge) var(--color-paper); }
+body {
+  margin: auto;
+  padding-inline: var(--space-xl);
+  max-width: 1440px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font: 1rem/1.55 var(--font-body);
+  font-variant-numeric: tabular-nums;
+  caret-color: var(--color-accent);
+}
+::selection { color: var(--color-accent-ink); background: var(--color-accent); }
+header, footer, label { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+header { padding-block: var(--space-md); border-bottom: 1px solid var(--color-rule); flex-wrap: wrap; }
+h1, h2 { min-width: 0; overflow-wrap: break-word; text-wrap: balance; font-weight: 500; margin: 0; line-height: 1.35; }
+h1 { font-size: 1.44rem; }
+h2 { font-size: 1.1875rem; margin-block: var(--space-lg) var(--space-xs); }
+#count { margin-right: auto; font-size: .875rem; color: var(--color-muted); margin-left: var(--space-md); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, 36%); gap: var(--space-xl); margin-block: var(--space-lg); }
+.screen, section { min-width: 0; }
+video { display: block; width: 100%; height: clamp(420px, calc(100dvh - 192px), 900px); background: var(--color-well); border-radius: var(--radius-part); }
+footer { margin-top: var(--space-md); flex-wrap: wrap; }
+section { align-self: start; }
+p, small { color: var(--color-muted); font-size: .875rem; text-wrap: pretty; margin: 0; }
+small { display: block; margin-top: var(--space-sm); overflow-wrap: anywhere; font-size: .8125rem; }
+button, select, textarea {
+  background: var(--color-well);
+  color: var(--color-ink);
+  border: 1px solid var(--color-edge);
+  border-radius: var(--radius-part);
+  min-height: 40px;
+  min-width: 0;
+  font: inherit;
+  font-size: .875rem;
+  padding: var(--space-xs) var(--space-sm);
+}
+button, select { cursor: pointer; }
+button { white-space: nowrap; background: linear-gradient(var(--metal-hi), var(--metal-lo)); border-color: var(--color-rule); }
+button:disabled { color: var(--color-muted); cursor: not-allowed; background: var(--color-paper-2); }
+button:enabled:active { transform: translateY(1px); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+#save { background: var(--color-accent); color: var(--color-accent-ink); font-weight: 600; }
+#list, textarea { width: 100%; }
+#fields { margin-block: var(--space-md); border-top: 1px solid var(--color-rule); }
+label { padding-block: var(--space-sm); border-bottom: 1px solid var(--color-rule); font-size: .875rem; }
+label select { width: 48%; }
+textarea { resize: vertical; display: block; min-height: 6rem; }
+textarea::placeholder { color: var(--color-muted); }
+@media (hover: hover) {
+  button:enabled:hover { border-color: var(--color-muted); }
+  #save:hover { background: var(--color-focus); }
+}
+@media (max-width: 56rem) {
+  body { padding-inline: var(--space-md); }
+  main { grid-template-columns: minmax(0, 1fr); margin-block: var(--space-md); gap: var(--space-lg); }
+  video { height: 48dvh; }
+  footer { gap: var(--space-xs); }
+  #count { order: 3; width: 100%; margin: 0; }
+  button { padding-inline: var(--space-xs); }
+  select, textarea { font-size: 1rem; }
+}
+@media (pointer: coarse) { button, select { min-height: 48px; } }
+@media (prefers-reduced-motion: reduce) { button:enabled:active { transform: none; } }
+</style>
+</head>
+<body>
+<header><h1>成片抽检</h1><span id="count" role="status"></span><button type="button" id="save">导出检查记录</button></header>
+<main>
+  <div class="screen">
+    <video controls controlslist="nodownload" playsinline preload="metadata"></video>
+    <footer>
+      <button type="button" id="prev">上一份</button>
+      <button type="button" id="mark">标记当前秒数</button>
+      <button type="button" id="next">下一份</button>
+    </footer>
+  </div>
+  <section>
+    <select id="list" aria-label="选择成片"></select>
+    <h2 id="name"></h2>
+    <p>建议先看回退片与高光。检查前后因果、字幕时机、对白尾音和剪口。高光前置版还需检查与原片的接缝。</p>
+    <div id="fields"></div>
+    <textarea rows="3" aria-label="备注" placeholder="记录问题位置和复现方式"></textarea>
+    <small id="hint" role="status">记录仅保留在此页面，关闭前请导出。不会修改成片或提交制作。</small>
+    <small id="hash"></small>
+  </section>
+</main>
+<script>
+const data=/*PLAYLIST*/;
+const $=s=>document.querySelector(s), rows=data.items, list=$("#list"), video=$("video"), note=$("textarea");
+const defaultHint=$("#hint").textContent;
+const fields=["剧情连贯","字幕同步","声音完整","剪口自然"], choices=["待检查","通过","有问题","不适用"];
+let dirty=false;
+const controls=fields.map(f=>{
+ const wrap=document.createElement("label"), s=document.createElement("select");
+ wrap.textContent=f;
+ choices.forEach(c=>s.add(new Option(c,c)));
+ wrap.append(s);$("#fields").append(wrap);return s
+});
+for(const [i,row] of rows.entries()){
+ row.notes="";row.checks=Object.fromEntries(fields.map(f=>[f,choices[0]]));
+ list.add(new Option((i+1)+"　"+row.kind+"　"+row.label,String(i)))
+}
+function openItem(){
+ const i=list.selectedIndex,r=rows[i];
+ $("#hint").textContent=defaultHint;
+ video.src=r.url;$("#name").textContent=r.kind+"　"+r.label;
+ $("#hash").replaceChildren("SHA-256　"+r.sha256.slice(0,32),document.createElement("wbr"),r.sha256.slice(32));
+ controls.forEach((s,j)=>s.value=r.checks[fields[j]]);note.value=r.notes;
+ $("#prev").disabled=i===0;$("#next").disabled=i===rows.length-1;
+ counts()
+}
+function counts(){
+ const pending=rows.filter(r=>Object.values(r.checks).includes(choices[0])).length;
+ const bad=rows.filter(r=>Object.values(r.checks).includes(choices[2])).length;
+ $("#count").textContent="已检查 "+(rows.length-pending)+" / "+rows.length+"　有问题 "+bad
+}
+function record(){
+ const r=rows[list.selectedIndex];dirty=true;r.notes=note.value;
+ controls.forEach((s,j)=>r.checks[fields[j]]=s.value);counts()
+}
+note.oninput=record;controls.forEach(s=>s.onchange=record);
+$("#mark").onclick=()=>{note.value+=" ["+video.currentTime.toFixed(2)+" 秒] ";record();note.focus()};
+list.onchange=openItem;
+$("#prev").onclick=()=>{list.selectedIndex--;openItem()};
+$("#next").onclick=()=>{list.selectedIndex++;openItem()};
+$("#save").onclick=()=>{
+ const a=document.createElement("a");
+ const blob=new Blob([JSON.stringify({...data,exported:new Date().toISOString()},null,2)],{type:"application/json"});
+ a.href=URL.createObjectURL(blob);a.download="review-"+data.report.slice(0,10)+"-"+Date.now()+".json";a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),30000);dirty=false
+};
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=""}};
+video.onerror=()=>{$("#hint").textContent="无法播放，请确认归档目录与文件位置。关闭前请导出检查记录。"};
+openItem()
+</script>
+</body>
+</html>

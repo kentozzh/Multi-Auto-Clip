@@ -1,0 +1,44 @@
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+/config/local.yaml
+/config/local.yml
+
+# Python environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.cache/
+
+# Local jobs, source media and deliveries
+/runtime/
+/data/
+/jobs/
+/artifacts/
+/output/
+/outputs/
+/成片/
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.log
+*.part
+*.mp4
+*.mov
+*.wav
+
+# Local previews
+.playwright-mcp/
+Thumbs.db
+.DS_Store
+
+# Private production history and machine-specific references
+/reference/
+/docs/*evidence*
+/docs/*.json*
+/engines/b/clipper/static/frames/

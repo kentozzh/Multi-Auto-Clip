@@ -1,0 +1,3 @@
+# Keep frozen source bytes stable under Windows core.autocrlf.
+engines/** -text
+reference/** -text
