@@ -8,11 +8,13 @@ Multi-Auto-Clip helps teams turn English-language drama series into short videos
 
 ## What it does
 
-| Output | What viewers see | Save location |
+| Output | What viewers see | Report `variant` |
 | --- | --- | --- |
-| Cross-episode edit | A short story cut from 2, 3, or 4 consecutive episodes. Each combination yields at most one clip. | `output/<title>/混剪/` |
-| Standalone highlight | A standout scene selected from the series. The engine removes duplicates, reviews the cuts, and exports them in rank order. | `output/<title>/高光/` |
-| Highlight plus full episode | The highlight plays first, followed by the entire episode in which it starts, from the beginning. | `output/<title>/高光接原片/` |
+| Cross-episode edit | A short story cut from 2, 3, or 4 consecutive episodes. Each combination yields at most one clip. | `enhanced` |
+| Standalone highlight | A standout scene selected from the series. The engine removes duplicates, reviews the cuts, and exports them in rank order. | `highlight` |
+| Highlight plus full episode | The highlight plays first, followed by the entire episode in which it starts, from the beginning. | `prefixed` |
+
+The workbench saves each format in a separate subfolder under `output/<title>/`. To locate a clip, find its `variant` in the [full-series report](#verify-delivery-and-review-clips-offline) and follow the `file` path relative to the report directory.
 
 Both highlight versions use the same selections. Choose either version or export both for review. As each MP4 becomes available, you can play it at different speeds and add timestamped notes. The workbench tracks progress, elapsed time, and estimated model charges.
 
@@ -24,7 +26,7 @@ Both highlight versions use the same selections. Choose either version or export
 
 ## Quick start
 
-Start on a Windows x64 machine with `runtime/host13` already installed. **A Git clone alone cannot launch the workbench.** If the launcher reports `Missing host13 installation`, check the [deployment file list](docs/CODEX_HANDOFF.md#现用工作台).
+Start on a Windows x64 machine with `runtime/host13` already installed. **A Git clone alone cannot launch the workbench.** If the launcher reports `Missing host13 installation`, check the [deployment file list](docs/CODEX_HANDOFF.md#%E7%8E%B0%E7%94%A8%E5%B7%A5%E4%BD%9C%E5%8F%B0).
 
 For a first launch, review the [local dependencies](#project-dependencies-and-local-setup). When you [move a complete installation](#portable-deployment-and-task-history), the launcher repairs Python paths automatically.
 
@@ -48,9 +50,22 @@ Before starting production, make sure you can share the footage with Model Studi
 | Direct links or TXT | Enter one public video URL per line. Numbering starts at your chosen episode and follows line order, skipping blank lines. | Use a different direct link for each episode in a series. Temporary links must stay valid until downloads finish. |
 | Multi-series XLSX | The workbench groups rows by title and sorts each group by episode number, starting at its lowest number. | Use only the three columns below on the first worksheet. A gap or duplicate episode number causes the workbench to skip that series. |
 
-The example below creates two tasks starting at episodes 1 and 5 respectively. Keep the Chinese column names exactly as shown and replace the example URLs with direct video links. The workbook limits are 5 MiB on disk, 32 MiB uncompressed, and 10,000 data rows.
+To create a blank workbook with the exact headers the importer requires, run this PowerShell command from the project root. It creates `series.xlsx` and leaves any existing file of that name untouched.
 
-| 短剧名 | 短剧集号 | video_url |
+```powershell
+@'
+import sys
+sys.path.insert(0, "engines/a/src")
+from auto_clip.media.episode_sheet import template
+
+with open("series.xlsx", "xb") as workbook:
+    workbook.write(template())
+'@ | & '.\runtime\host13\runtime\python-a\Scripts\python3.exe' -EB -X utf8 -
+```
+
+**Keep row 1 unchanged.** The English labels below describe columns A through C. Enter the data starting in row 2 and replace the example URLs with direct video links. This creates two tasks starting at episodes 1 and 5 respectively. The workbook limits are 5 MiB on disk, 32 MiB uncompressed, and 10,000 data rows.
+
+| A (series title) | B (episode number) | C (video URL) |
 | --- | ---: | --- |
 | Night Shift | 1 | `https://example.org/night/01.mp4` |
 | Night Shift | 2 | `https://example.org/night/02.mp4` |
@@ -91,7 +106,7 @@ In local settings, choose the outputs, highlight target rule, and scheduling mod
 | Standalone highlights | 8 × 40 MB = 0.32 GB |
 | Highlights plus full episodes | 8 × 180 MB = 1.44 GB |
 
-Including the 10 GiB safety margin, the preview should show **24.5 GiB** of required free space. Longer episodes and overlapping series can increase the [reservation at dispatch](docs/operations.md#产出类型高光目标条数与磁盘预留).
+Including the 10 GiB safety margin, the preview should show **24.5 GiB** of required free space. Longer episodes and overlapping series can increase the [reservation at dispatch](docs/operations.md#%E4%BA%A7%E5%87%BA%E7%B1%BB%E5%9E%8B%E9%AB%98%E5%85%89%E7%9B%AE%E6%A0%87%E6%9D%A1%E6%95%B0%E4%B8%8E%E7%A3%81%E7%9B%98%E9%A2%84%E7%95%99).
 
 ### Verify delivery and review clips offline
 
@@ -112,14 +127,14 @@ Open the HTML file to check story continuity, subtitle timing, audio, and cuts. 
 | --- | --- |
 | Local web workbench and Windows launcher | [Workbench source](workbench/) · [Launch script](bin/maac.cmd) |
 | Two editing engines | [Cross-episode editing](engines/a/src/auto_clip/) · [Series highlights](engines/b/clipper/) |
-| Optional local MCP service | [Install the SDK, allow input folders, and connect a client](docs/operations.md#本机-mcp-批量剪辑) |
+| Optional local MCP service | [Install the SDK, allow input folders, and connect a client](docs/operations.md#%E6%9C%AC%E6%9C%BA-mcp-%E6%89%B9%E9%87%8F%E5%89%AA%E8%BE%91) |
 | Local verification tools | [CPU test with synthetic footage](tools/cpu_smoke.py) · [Workspace checks](tools/check_workspace.py) |
 
 The Git repository excludes the `host13` runtime, local models, API keys, source media, and rendered clips.
 
 ### Preview a batch with MCP
 
-Follow the [connection guide](docs/operations.md#安装与连接) to configure the SDK and an allowed input root. Arrange the files as `root/title/episode`. In your MCP client, call the tools below in order. Substitute your allowed folder and the `manifest_id` returned by the scan. This previews every story edit and both highlight versions with a target of half the episode count. It stops before production.
+Follow the [connection guide](docs/operations.md#%E5%AE%89%E8%A3%85%E4%B8%8E%E8%BF%9E%E6%8E%A5) to configure the SDK and an allowed input root. Arrange the files as `root/title/episode`. In your MCP client, call the tools below in order. Substitute your allowed folder and the `manifest_id` returned by the scan. This previews every story edit and both highlight versions with a target of half the episode count. It stops before production.
 
 ```text
 get_system_status {}
@@ -128,7 +143,7 @@ get_manifest {"manifest_id":"<manifest_id>","view":"issues"}
 preview_batch {"manifest_id":"<manifest_id>","defaults":{"mix":{"mode":"all"},"highlights":{"target":{"mode":"half"}}}}
 ```
 
-Check `blockers` and any manifest issues, then review the titles and counts in the plan. To cap the number of story edits produced, use `produce_n`. Use `select_n` to shortlist clips after producing all combinations and budget for the full run. See the [examples for starting, tracking, and recovering batches](docs/operations.md#给-agent-的调用示例).
+Check `blockers` and any manifest issues, then review the titles and counts in the plan. To cap the number of story edits produced, use `produce_n`. Use `select_n` to shortlist clips after producing all combinations and budget for the full run. See the [examples for starting, tracking, and recovering batches](docs/operations.md#%E7%BB%99-agent-%E7%9A%84%E8%B0%83%E7%94%A8%E7%A4%BA%E4%BE%8B).
 
 ## Requirements and limitations
 
@@ -151,10 +166,10 @@ Keep the A, B, and OCR environments separate. See the [engine A dependencies](en
 ### Hardware, network, and API key
 
 - **CPU mode** runs all three formats sequentially without a dedicated GPU or CUDA. Allow at least 4 GiB of free RAM for standalone highlights, 6 GiB when appending full episodes, and 8 GiB for any job that includes story edits.
-- **GPU mode** uses NVIDIA device 0. It requires a CUDA-compatible driver, a working `nvidia-smi`, cuBLAS 12 in `.cache/cuda-whisper/bin/`, and cuDNN 9 in engine A’s CTranslate2 package. A single branch requires at least 8 GiB of free RAM and 3 GiB of free VRAM. Overlapping branches require 12 GiB and 4.5 GiB respectively. See [load limits and hardware recommendations](docs/operations.md#硬件要求与配置选择).
+- **GPU mode** uses NVIDIA device 0. It requires a CUDA-compatible driver, a working `nvidia-smi`, cuBLAS 12 in `.cache/cuda-whisper/bin/`, and cuDNN 9 in engine A’s CTranslate2 package. A single branch requires at least 8 GiB of free RAM and 3 GiB of free VRAM. Overlapping branches require 12 GiB and 4.5 GiB respectively. See [load limits and hardware recommendations](docs/operations.md#%E7%A1%AC%E4%BB%B6%E8%A6%81%E6%B1%82%E4%B8%8E%E9%85%8D%E7%BD%AE%E9%80%89%E6%8B%A9).
 - **Local ports.** Services listen only on `127.0.0.1`. The quick start uses port 8000 for the workbench and 8001 and 8002 for the engines. Omitting `--port` selects 8100–8102. Reserve three consecutive ports before the first launch.
 - **Model Studio.** Allow HTTPS access to the Beijing endpoint at `https://dashscope.aliyuncs.com/compatible-mode/v1`. Set `DASHSCOPE_API_KEY` in the launch environment or enter the key in local settings. Windows encrypts a manually saved key under the current account. The connection test checks authentication against the model list. Production also requires access to the configured models and sufficient quota.
-- **Optional MCP dependencies.** Only agent integrations need the SDK. Follow the [connection guide](docs/operations.md#安装与连接) to install the [pinned packages](tools/mcp-requirements.txt) in a separate `runtime/mcp-venv/` under the project root and allow access to specific local folders.
+- **Optional MCP dependencies.** Only agent integrations need the SDK. Follow the [connection guide](docs/operations.md#%E5%AE%89%E8%A3%85%E4%B8%8E%E8%BF%9E%E6%8E%A5) to install the [pinned packages](tools/mcp-requirements.txt) in a separate `runtime/mcp-venv/` under the project root and allow access to specific local folders.
 
 ### Portable deployment and task history
 
@@ -163,7 +178,7 @@ Keep the A, B, and OCR environments separate. See the [engine A dependencies](en
 3. Run `.\bin\maac.cmd web --port 8000` from the new root. The web and MCP launchers repair paths for both engines, OCR, and the installed MCP environment. To check and repair Python paths alone, run `.\bin\maac.cmd repair`. This does not start services or contact Model Studio.
 4. Select the original CPU or GPU mode. Open a previous task, preview a clip, recheck delivery, and generate the full-series report. Keep `portable.json`, `bindings.json`, and the databases in each mode’s working directory. The workbench locates historical exports under the new root and preserves task records. Restore missing or damaged files from backup.
 
-The workbench saves new bindings only after both engines are ready. Resolve unfinished production and uncertain submissions at the original location. Migration never resubmits clips. Switching computers or Windows accounts may require entering the API key again. Update any external PATH entries, MCP client commands, and allowed input folders in your [client configuration](docs/operations.md#安装与连接) as needed.
+The workbench saves new bindings only after both engines are ready. Resolve unfinished production and uncertain submissions at the original location. Migration never resubmits clips. Switching computers or Windows accounts may require entering the API key again. Update any external PATH entries, MCP client commands, and allowed input folders in your [client configuration](docs/operations.md#%E5%AE%89%E8%A3%85%E4%B8%8E%E8%BF%9E%E6%8E%A5) as needed.
 
 ### Preflight checks
 
@@ -188,9 +203,9 @@ CPU and GPU modes keep separate task histories and share `output/`. Wait for all
 
 ### Media and delivery limits
 
-- **Media.** Import 1–200 episodes per series. Cross-episode edits require at least 2. The limits are 500 MB per episode and 50 GB per series. Use local videos, public direct links, a TXT file with one link per line, or a multi-series XLSX workbook. The first worksheet requires these exact headers in order — `短剧名`, `短剧集号`, `video_url`.
+- **Media.** Import 1–200 episodes per series. Cross-episode edits require at least 2. The limits are 500 MB per episode and 50 GB per series. Use local videos, public direct links, a TXT file with one link per line, or a multi-series XLSX workbook. For XLSX files, use the [workbook template](#choose-an-import-method) and preserve the first row of the first worksheet.
 - **Storage.** Use a local NTFS SSD with hard-link support if possible. The preview includes a 10 GiB safety margin. Once all branches finish, the workbench removes its copies of the episodes and retains detailed analysis for 30 days. **Keep the originals and back up your exports.** The workbench stores only one copy of each finished clip.
-- **Automation.** Connect only trusted local MCP clients. Both `start_batch` and `start_series` start production directly and may incur charges. If the submission status is unclear, [check the original batch](docs/operations.md#进度交付和异常) before submitting again.
+- **Automation.** Connect only trusted local MCP clients. Both `start_batch` and `start_series` start production directly and may incur charges. If the submission status is unclear, [check the original batch](docs/operations.md#%E8%BF%9B%E5%BA%A6%E4%BA%A4%E4%BB%98%E5%92%8C%E5%BC%82%E5%B8%B8) before submitting again.
 
 ### Troubleshooting
 
@@ -206,4 +221,4 @@ CPU and GPU modes keep separate task histories and share `output/`. Wait for all
 
 **Non-exclusive commercial source code license**. The repository provides neither full license terms nor a public support contact.
 
-For startup or API key issues, see the [local configuration guide](docs/operations.md#本地配置与纯-cpu-兼容模式). To investigate missing clips, recheck delivery in the task details and consult the [file retention guide](docs/operations.md#本机自动清理).
+For startup or API key issues, see the [local configuration guide](docs/operations.md#%E6%9C%AC%E5%9C%B0%E9%85%8D%E7%BD%AE%E4%B8%8E%E7%BA%AF-cpu-%E5%85%BC%E5%AE%B9%E6%A8%A1%E5%BC%8F). To investigate missing clips, recheck delivery in the task details and consult the [file retention guide](docs/operations.md#%E6%9C%AC%E6%9C%BA%E8%87%AA%E5%8A%A8%E6%B8%85%E7%90%86).
