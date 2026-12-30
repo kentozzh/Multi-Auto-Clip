@@ -4,6 +4,8 @@
 
 Multi-Auto-Clip helps teams turn English-language drama series into short videos on Windows. Import the episodes once, produce story edits and two versions of each highlight, then review clips as they arrive and verify delivery in a single report.
 
+[Quick start](#quick-start) · [Import options](#choose-an-import-method) · [15-episode example](#worked-example) · [Delivery and review](#verify-delivery-and-review-clips-offline) · [Batch automation](#preview-a-batch-with-mcp) · [Troubleshooting](#troubleshooting)
+
 ## What it does
 
 | Output | What viewers see | Save location |
@@ -38,6 +40,32 @@ The workbench interface is in Simplified Chinese. Open PowerShell in the project
 
 Before starting production, make sure you can share the footage with Model Studio. Both CPU and GPU modes send proxy videos and prompts to the service and may incur charges. In the web interface, confirm the selected outputs and charges for each series, then start production.
 
+### Choose an import method
+
+| Input | How the workbench assigns episodes | What to check |
+| --- | --- | --- |
+| Local videos | Automatic sorting uses the last group of digits before the extension, then numbers the files from your chosen starting episode. | Use `1080p-EP01.mp4`. Both `EP01-1080p.mp4` and `EP02-1080p.mp4` would sort as 1080. Use the ↑ and ↓ arrows to adjust the order manually. |
+| Direct links or TXT | Enter one public video URL per line. Numbering starts at your chosen episode and follows line order, skipping blank lines. | Use a different direct link for each episode in a series. Temporary links must stay valid until downloads finish. |
+| Multi-series XLSX | The workbench groups rows by title and sorts each group by episode number, starting at its lowest number. | Use only the three columns below on the first worksheet. A gap or duplicate episode number causes the workbench to skip that series. |
+
+The example below creates two tasks starting at episodes 1 and 5 respectively. Keep the Chinese column names exactly as shown and replace the example URLs with direct video links. The workbook limits are 5 MiB on disk, 32 MiB uncompressed, and 10,000 data rows.
+
+| 短剧名 | 短剧集号 | video_url |
+| --- | ---: | --- |
+| Night Shift | 1 | `https://example.org/night/01.mp4` |
+| Night Shift | 2 | `https://example.org/night/02.mp4` |
+| Day Shift | 5 | `https://example.org/day/05.mp4` |
+| Day Shift | 6 | `https://example.org/day/06.mp4` |
+
+Check the episode list for each title. If a transfer stops, use the button on the missing episode’s row to supply the file with its original name or update its link. Verify and seal the task once all episodes have arrived. You can start one series and review its clips before confirming the others.
+
+### Save production defaults
+
+In local settings, choose the outputs, highlight target rule, and scheduling mode for new tasks. Save the defaults in your current browser. They apply to that workbench address and port. You can adjust pending tasks before confirmation. Confirmed tasks keep their settings.
+
+- **Highlight target.** Choose the episode count, half the count rounded up, or a fixed positive integer. Half of 15 episodes gives 8 selections, up to 8 files for one version or 16 for both.
+- **Automatic scheduling.** CPU mode runs the engines in sequence. When both engines are selected, GPU mode also runs them in sequence for two episodes. With three or more episodes and one highlight version, highlights start after the first story edit is ready. With all three outputs, GPU mode can stagger work across series. The next engine waits if resources are low.
+
 ## Worked example
 
 ### Produce all story edits and both highlight versions from 15 episodes
@@ -54,7 +82,29 @@ Before starting production, make sure you can share the footage with Model Studi
 
 **55 is the upper limit.** You may receive fewer clips if a combination has no suitable scene or fewer than 8 highlights pass review.
 
-When production finishes, generate the full-series report. Open `output/Night Shift/report-*.json` and look under `files` for verified MP4 paths and SHA-256 hashes. Check `missing` for undelivered items or failed checks. Generating the report does not duplicate the videos.
+**How much free space do you need?** Suppose the 15 episodes total 1.5 GB, none exceeds 180 seconds, and this is the only task on a single drive. Both highlight versions share one processing branch. Story edits use the other.
+
+| Allocation | Reservation |
+| --- | ---: |
+| Source and working files | 1.5 GB × (2 + 2) = 6 GB |
+| Story edits | 39 × 200 MB = 7.8 GB |
+| Standalone highlights | 8 × 40 MB = 0.32 GB |
+| Highlights plus full episodes | 8 × 180 MB = 1.44 GB |
+
+Including the 10 GiB safety margin, the preview should show **24.5 GiB** of required free space. Longer episodes and overlapping series can increase the [reservation at dispatch](docs/operations.md#产出类型高光目标条数与磁盘预留).
+
+### Verify delivery and review clips offline
+
+1. Filter clips by branch, attempt, or version during production. When the task finishes, recheck delivery and generate the full-series report. Note the returned `output/Night Shift/report-*.json` path. The report checks the latest attempt for each branch without copying the videos.
+2. Open the JSON and confirm `series.title`, `id`, and `choice.max_files`. Each entry in `files` has a `file` path relative to the report directory, a size in `bytes`, and a `sha256` digest. Check `missing` alongside the branch status to distinguish unsuitable scenes, processing failures, and failed file checks.
+3. For a manual review, replace the sample filename below with the full-series report you just generated. Run the commands from the project root. The tool checks report records, file sizes, and hashes, then prints the path to a `review-*.html` page beside the report.
+
+```powershell
+$report = '.\output\Night Shift\report-0123456789.json'
+& '.\runtime\host13\runtime\python-a\Scripts\python3.exe' -EB -X utf8 -m workbench.review $report
+```
+
+Open the HTML file to check story continuity, subtitle timing, audio, and cuts. Add timestamped notes as needed. The page plays MP4s directly from the adjacent subfolders. **Export your review records as JSON before closing the page.** Reopening it starts a fresh review with every clip unchecked.
 
 ## What’s included
 
@@ -66,6 +116,19 @@ When production finishes, generate the full-series report. Open `output/Night Sh
 | Local verification tools | [CPU test with synthetic footage](tools/cpu_smoke.py) · [Workspace checks](tools/check_workspace.py) |
 
 The Git repository excludes the `host13` runtime, local models, API keys, source media, and rendered clips.
+
+### Preview a batch with MCP
+
+Follow the [connection guide](docs/operations.md#安装与连接) to configure the SDK and an allowed input root. Arrange the files as `root/title/episode`. In your MCP client, call the tools below in order. Substitute your allowed folder and the `manifest_id` returned by the scan. This previews every story edit and both highlight versions with a target of half the episode count. It stops before production.
+
+```text
+get_system_status {}
+scan_directory {"root":"C:\\Examples\\Media"}
+get_manifest {"manifest_id":"<manifest_id>","view":"issues"}
+preview_batch {"manifest_id":"<manifest_id>","defaults":{"mix":{"mode":"all"},"highlights":{"target":{"mode":"half"}}}}
+```
+
+Check `blockers` and any manifest issues, then review the titles and counts in the plan. To cap the number of story edits produced, use `produce_n`. Use `select_n` to shortlist clips after producing all combinations and budget for the full run. See the [examples for starting, tracking, and recovering batches](docs/operations.md#给-agent-的调用示例).
 
 ## Requirements and limitations
 
@@ -128,6 +191,16 @@ CPU and GPU modes keep separate task histories and share `output/`. Wait for all
 - **Media.** Import 1–200 episodes per series. Cross-episode edits require at least 2. The limits are 500 MB per episode and 50 GB per series. Use local videos, public direct links, a TXT file with one link per line, or a multi-series XLSX workbook. The first worksheet requires these exact headers in order — `短剧名`, `短剧集号`, `video_url`.
 - **Storage.** Use a local NTFS SSD with hard-link support if possible. The preview includes a 10 GiB safety margin. Once all branches finish, the workbench removes its copies of the episodes and retains detailed analysis for 30 days. **Keep the originals and back up your exports.** The workbench stores only one copy of each finished clip.
 - **Automation.** Connect only trusted local MCP clients. Both `start_batch` and `start_series` start production directly and may incur charges. If the submission status is unclear, [check the original batch](docs/operations.md#进度交付和异常) before submitting again.
+
+### Troubleshooting
+
+| Symptom | What to do |
+| --- | --- |
+| The start button is disabled | Verify and seal the import, select at least one engine, and confirm charges. Story edits need at least two episodes with distinct content. Highlights need a version and a positive integer target. |
+| The task is waiting for resources | Run hardware detection again in local settings. Check free RAM, VRAM, current load, and disk space. Free resources and let the original task continue. |
+| A task seems to have disappeared after closing the tab | Production continues in the background. Reopen the same workbench, search the task list by title, and check whether you used CPU or GPU mode. |
+| Submission is unconfirmed | Keep the task and use the option to reconcile the original batch. MCP clients can pass the original `request_id` to `list_batches`. Resubmitting with a new ID or restarting production may incur duplicate charges. |
+| A clip moved or failed verification | Restore the original file from backup at the relative path in the report. Recheck delivery and regenerate the report. If the workbench has removed the imported episodes, import them again before remaking a clip. |
 
 ## License and support
 
