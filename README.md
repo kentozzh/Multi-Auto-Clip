@@ -219,6 +219,6 @@ CPU and GPU modes keep separate task histories and share `output/`. Wait for all
 
 ## License and support
 
-**Non-exclusive commercial source code license**. The repository provides neither full license terms nor a public support contact.
+Multi-Auto-Clip is licensed under the [Apache License, Version 2.0](LICENSE).
 
 For startup or API key issues, see the [local configuration guide](docs/operations.md#%E6%9C%AC%E5%9C%B0%E9%85%8D%E7%BD%AE%E4%B8%8E%E7%BA%AF-cpu-%E5%85%BC%E5%AE%B9%E6%A8%A1%E5%BC%8F). To investigate missing clips, recheck delivery in the task details and consult the [file retention guide](docs/operations.md#%E6%9C%AC%E6%9C%BA%E8%87%AA%E5%8A%A8%E6%B8%85%E7%90%86).
