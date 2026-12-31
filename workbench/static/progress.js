@@ -39,6 +39,21 @@ function batchTimes(r) {
     (t.finished == null ? "" : '<span>结束 ' + stamp(t.finished) + '</span>') + '</div>';
 }
 
+function branchText(a) {
+  const l = a.live || {};
+  if (a.state !== "done") return label[a.state] || a.state;
+  if (l.native === "failed") {
+    return a.side === "b" && /Shortlist exceeded max_tokens/.test(l.reason || "") ?
+      "高光初筛失败（输出超限）" : "制作失败";
+  }
+  if (l.native === "partial" || l.partial) {
+    const full = l.ready > 0 && l.ready === l.expected &&
+      (a.side === "a" || l.selected === l.target);
+    return full ? "已交足，有告警" : l.ready ? "部分交付" : "未交付";
+  }
+  return l.ready ? "已交足" : label.done;
+}
+
 function dashboard(r) {
   const etaTime = seconds => new Date(Date.now() + seconds * 1000).toLocaleString("zh-CN",
     {month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false});
@@ -54,7 +69,7 @@ function dashboard(r) {
     const stage = a.state === "active" ? l.stage || running?.stage || "" : "";
     const eta = a.metrics.remaining;
     return '<div class="branch"><div class="line"><b>' + (isA ? "A　剧情剪辑" : "B　整剧高光") +
-      '</b><span class="wide sub">' + e(local && a.state === "sending" ? "本地渲染中" : label[a.state] || a.state) + '　' + e(stage) +
+      '</b><span class="wide sub">' + e(local && a.state === "sending" ? "本地渲染中" : branchText(a)) + '　' + e(stage) +
       '</span><strong>' + e(money(a.metrics)) + '</strong></div>' +
       '<progress aria-label="' + (isA ? "组合已结束" : "目标文件已就绪") + '" value="' + n + '" max="' + total + '"></progress>' +
       '<div class="line sub"><span class="wide">' + (isA ? "已结束组合 " : "目标文件就绪 ") +

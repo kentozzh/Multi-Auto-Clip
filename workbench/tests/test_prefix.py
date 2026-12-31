@@ -23,6 +23,35 @@ def test_prefixed_guard_checks_batch_and_schedule(tmp_path):
     assert not allowed(tmp_path, job)
 
 
+@pytest.mark.parametrize("variants,start,accepted", [
+    (["prefixed"], 42, False),
+    (["prefixed"], 100042, False),
+    (["highlight", "prefixed"], 114999, False),
+    (["prefixed"], 115000, True),
+    (["highlight"], 42, True),
+])
+def test_prefix_checks_final_span_against_its_own_episode(tmp_path, variants, start, accepted):
+    from workbench import prefix
+    cut = SimpleNamespace(start_ms=start, end_ms=start + 8000)
+
+    class Batch:
+        def _screen_pick(self, candidate, evidence, directory, chosen):
+            return self.inspect(candidate, SimpleNamespace(spans=[cut]),
+                                directory, evidence)
+        def inspect(self, *args, **kwargs):
+            return "reviewed"
+
+    module = SimpleNamespace(Batch=Batch)
+    prefix.install(module, tmp_path)
+    batch = module.Batch()
+    batch.job = SimpleNamespace(variants=variants)
+    batch.timings = {}
+    batch.timeline = SimpleNamespace(tracks=[SimpleNamespace(start=0, end=100000),
+                                             SimpleNamespace(start=100000, end=200000)])
+    result = batch._screen_pick(None, None, tmp_path, [])
+    assert result == ("reviewed" if accepted else None)
+
+
 @pytest.mark.parametrize("side", ["a", "b"])
 def test_new_acceleration_only_for_active_first_relay_submission(tmp_path, side):
     from workbench.prefix import relay_batch

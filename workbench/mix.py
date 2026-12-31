@@ -4,9 +4,51 @@ import asyncio
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 _pending = ContextVar("pending_base_render", default=None)
+
+
+@contextmanager
+def track_enhancement():
+    """Close a started request when the outer advice timeout cancels the HTTP client."""
+    from auto_clip.jobs import runner
+
+    original = runner._MeteredBackend.generate
+
+    async def generate(self, request, profile, context):
+        if context.logical_call_id != "enhance:1":
+            return await original(self, request, profile, context)
+        pending = None
+
+        class Recorder:
+            async def record(self, event):
+                nonlocal pending
+                await context.recorder.record(event)
+                if event.phase == "generate":
+                    if event.event_type == "started":
+                        pending = event
+                    elif event.event_type in ("failed", "succeeded"):
+                        pending = None
+
+        try:
+            return await original(self, request, profile, replace(context, recorder=Recorder()))
+        except asyncio.CancelledError:
+            now = datetime.now(UTC)
+            if pending and now >= context.deadline_at:
+                elapsed = max(0, int((now - pending.at).total_seconds() * 1000))
+                await context.recorder.record(pending.model_copy(update={
+                    "event_type": "failed", "at": now, "error_code": "job_deadline_exceeded",
+                    "elapsed_ms": elapsed,
+                }))
+            raise
+
+    runner._MeteredBackend.generate = generate
+    try:
+        yield
+    finally:
+        runner._MeteredBackend.generate = original
 
 
 def on_request(context, budget=None):

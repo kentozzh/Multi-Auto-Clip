@@ -37,7 +37,7 @@ function drawList(){
     '<span class="task-name"><b>'+e(r.title)+'</b><time title="创建时间">'+timeFormat.format(created)+'</time></span>'+
     '<small><span>第 '+r.first+'–'+(r.first+r.count-1)+' 集</span><span>'+r.ready+' 个文件</span></small>'+
     (r.timing?'<small>执行耗时 '+elapsed(r.timing,r.status)+'</small>':'')+
-    '<small><span class="outcome '+state+'">'+e(r.status)+'</span>'+sides+'</small></button>'
+    '<small><span class="outcome '+state+'">'+e(r.display_status||r.status)+'</span>'+sides+'</small></button>'
  }).join("")||'<p>暂无匹配任务</p>';
  if(markup===lastTaskMarkup)return;
  const tasks=$("tasks");
@@ -162,7 +162,7 @@ function show(r){
  let html='<div class="line"><h1 class="wide">'+e(p.title)+'</h1>'+
    (r.sealed&&!chosen?'<button type="button" data-cancel>取消任务</button>':
     '<span class="phase">'+(chosen?'交付':'导入')+'</span>')+'</div>'+
-   '<p>第 '+p.first+'–'+(p.first+n-1)+' 集　'+n+' 集　'+(p.bytes?mb(p.bytes):r.received.length+' 集已接收')+'　'+e(r.status)+'</p>';
+   '<p>第 '+p.first+'–'+(p.first+n-1)+' 集　'+n+' 集　'+(p.bytes?mb(p.bytes):r.received.length+' 集已接收')+'　'+e(r.display_status||r.status)+'</p>';
  html+='<details class="sheet" '+(!r.sealed?'open':'')+'><summary>集序与母本　'+e(p.fingerprint?.slice(0,16))+'</summary><div class="scroll"><table><tr><th>集号</th><th>文件</th><th>大小</th><th>时长</th></tr>'+p.episodes.map(x=>'<tr><td>'+x.episode_index+'</td><td>'+e(x.name)+'</td><td>'+(x.size?mb(x.size):r.received.includes(x.episode_index)?"已接收":'<button type="button" data-fill="'+x.episode_index+'">补传</button>')+'</td><td>'+(x.duration?x.duration.toFixed(1)+' 秒':'—')+'</td></tr>').join("")+'</table></div></details>';
  for(const v of [...r.issues,...(p.warnings||[])])html+='<p class="warn">'+e(v)+'</p>';
  if(r.library?.closed){
@@ -196,11 +196,12 @@ function show(r){
  html+='<div class="line filters"><label>分支 <select id="bySide"><option value="">全部</option><option value="a">剧情</option><option value="b">高光</option></select></label><label>尝试 <select id="byAttempt"><option value="">全部</option>'+[...new Set(r.attempts.map(a=>a.attempt))].map(n=>'<option>'+n+'</option>').join("")+'</select></label><label>版本 <select id="byVersion"><option value="">全部</option>'+["enhanced","base","fallback","highlight","prefixed","未知"].map(v=>'<option value="'+v+'">'+label[v]+'</option>').join("")+'</select></label></div>';
  for(const a of [...r.attempts].reverse()){
  const l=a.live,id=a.id,side=a.side,items=l.items||[],latest=r.latest.some(v=>v.id===id);
- html+='<article class="sheet" data-side="'+side+'" data-attempt="'+a.attempt+'"><div class="line"><h2 class="wide">'+(side==="a"?"增强剧情剪辑":"整剧高光")+'　尝试 '+a.attempt+'</h2><b>'+e(p.focus?.side==="b"&&a.state==="sending"?"本地渲染中":label[a.state]||a.state)+'</b></div><p>'+e(a.batch||"等待接收")+'　'+e(a.binding.slice(0,10))+'　'+e(l.native||"")+' '+e(l.stage||"")+'</p>';
+ html+='<article class="sheet" data-side="'+side+'" data-attempt="'+a.attempt+'"><div class="line"><h2 class="wide">'+(side==="a"?"增强剧情剪辑":"整剧高光")+'　尝试 '+a.attempt+'</h2><b>'+e(p.focus?.side==="b"&&a.state==="sending"?"本地渲染中":branchText(a))+'</b></div><p>'+e(a.batch||"等待接收")+'　'+e(a.binding.slice(0,10))+'　'+e(l.native||"")+' '+e(l.stage||"")+'</p>';
  html+='<p class="sub">本次预估 '+e(money(a.metrics))+'　已知调用 '+(a.metrics.calls??"—")+' 次'+(a.metrics.partial?'　记录待补全':'')+'</p>';
  html+=stageTimes(a);
  if(l.native){
- html+='<div class="stats">'+(side==="a"?metric("已结束",l.closed+" / "+l.total)+metric("无合适片段",l.empty):metric("入选",l.selected+" / "+l.target)+metric("缺口",l.target-l.selected))+metric("文件就绪",l.ready+" / "+l.expected)+metric("异常",l.errors)+'</div>';
+ const planned=side==="b"?l.target*chosen.variants.length:l.expected;
+ html+='<div class="stats">'+(side==="a"?metric("已结束",l.closed+" / "+l.total)+metric("无合适片段",l.empty):metric("入选",l.selected+" / "+l.target)+metric("缺口",l.target-l.selected))+metric("目标文件就绪",l.ready+" / "+planned)+metric("异常",l.errors)+'</div>';
  }
  if(a.sent)html+='<p class="sub">等待分发 '+(a.sent-a.started).toFixed(1)+' 秒　'+(a.first?'首片 '+(a.first-a.started).toFixed(1)+' 秒　':'')+(a.finished?'结单 '+(a.finished-a.started).toFixed(1)+' 秒　执行耗时 '+durationText(a.finished-a.sent):'')+(l.archived_only?'　已核验存档 '+l.archived_only+' 份':'')+'</p>';
  if(l.history_pending)html+='<p class="warn">原生用量记录待复查，当前保留上次记录。</p>';
@@ -305,7 +306,7 @@ $("detail").onclick=ev=>{
   if(d.export){
    note("正在核验 output 中的成片…");
    const r=await api(key+"/export"+(+d.export?"?attempt="+d.export+"&variant="+encodeURIComponent(d.variant):""),"POST");
-   note("已核验 "+r.files+" 个，未交付 "+r.missing+" 个。报告 "+(r.report_path||r.report))
+   note("已核验 "+r.files+" 个，按内容去重后 "+r.unique_files+" 个，未交付 "+r.missing+" 个。报告 "+(r.report_path||r.report))
   }
   if(d.check){const v=await api(key+"/reconcile/"+d.check,"POST");const batch=prompt(current.plan.focus||current.plan.combo?"请输入原单条任务号以核对。":"通过内容与版本核验的候选批次："+v.join("、")+"。输入原批次号以关联。");if(batch){await api(key+"/reconcile/"+d.check+"?batch="+encodeURIComponent(batch),"POST");show(await api("task/"+key+"?compact=true"))}}
   if(d.redo||d.retry){const a=current.attempts.find(x=>x.id===+(d.redo||d.retry));if(confirm("此操作可能重做已完成内容并重复计费。确认只重做 "+a.side.toUpperCase()+" 分支？"))show(await api(key+"/redo/"+a.side+"/"+a.attempt+"?paid=true&native="+!!d.retry,"POST"))}

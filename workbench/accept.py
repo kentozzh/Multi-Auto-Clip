@@ -103,7 +103,7 @@ def preview(c, source, title):
                 .raise_for_status()
                 .json()
             )
-        if checksum(path) != v["sha256"]:
+        if checksum(path) != v.get("original_sha256", v["sha256"]):
             raise Gate("接收摘要不一致")
     row = c.post(f"/api/{key}/seal").raise_for_status().json()
     plan = row["plan"]

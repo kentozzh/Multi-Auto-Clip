@@ -33,8 +33,8 @@ DESK_FILES = (
     "hardware.py", "static/hardware.js",
     "cpu.py", "device.py", "credentials.py", "static/settings.html", "static/settings.js", "static/defaults.js",
     "__init__.py", "audit.py", "launch.py", "contracts.py", "control.py", "delivery.py",
-    "intake.py", "ledger.py", "library.py", "focus.py", "selection.py", "progress.py", "quota.py",
-    "performance.py", "mix.py", "source_clock.py", "prefix.py", "verified_overlap.py", "stable_ocr.py", "decode.py",
+    "intake.py", "tail.py", "ledger.py", "library.py", "focus.py", "selection.py", "progress.py", "quota.py",
+    "performance.py", "mix.py", "source_clock.py", "prefix.py", "highlight.py", "verified_overlap.py", "stable_ocr.py", "decode.py",
     "output.py", "qc.py", "retention.py", "worker.py", "resources.py", "transfer.py", "web.py", "static/index.html",
     "static/tokens.css", "static/base.css", "static/app.css", "static/app.js", "static/progress.js",
 )

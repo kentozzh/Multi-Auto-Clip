@@ -147,10 +147,21 @@ def export(c, root, key, attempt=None, variant=None):
         raise Gate("无可导出的任务")
     files = []
     missing = []
+    unselected = 0
     for a in tasks:
         if a["state"] in {"isolated", "unknown"}:
             missing.append({"side": a["side"], "reason": "批次尚未核实，禁止导出"})
             continue
+        live = a["live"]
+        if a["side"] == "b" and a["state"] == "done" and "selected" in live:
+            # A failed shortlist produces no item rows. Keep the gap bounded even
+            # for a very large custom target, one count per requested variant.
+            gap = row["choice"]["target"] - live["selected"]
+            for kind in row["choice"]["variants"]:
+                if gap > 0 and variant in (None, kind):
+                    unselected += gap
+                    missing.append(dict(side="b", variant=kind, count=gap,
+                                        reason=live.get("reason") or "高光入选不足"))
         for item in a["live"].get("items", []):
             if variant and version(item) != variant:
                 continue
@@ -182,6 +193,10 @@ def export(c, root, key, attempt=None, variant=None):
     if variant and not files and not missing:
         raise Gate("所选版本没有匹配的成片")
     scoped = attempt is not None or variant is not None
+    by_digest = {}
+    for item in files:
+        by_digest.setdefault(item["sha256"], []).append(item["file"])
+    missing_count = len(missing) + sum(m.get("count", 1) - 1 for m in missing)
     report = {
         "time": time.time(),
         "series": row["plan"],
@@ -191,6 +206,11 @@ def export(c, root, key, attempt=None, variant=None):
         "status": "分组导出" if scoped else row["status"],
         "scope": {"attempt_id": attempt, "version": variant} if scoped else None,
         "files": files,
+        "unique_files": len(by_digest),
+        "duplicates": [{"sha256": digest, "files": names}
+                       for digest, names in by_digest.items() if len(names) > 1],
+        "unselected_files": unselected,
+        "missing_count": missing_count,
         "missing": missing,
         "attempts": tasks,
         "events": c.db.events(key),
@@ -200,7 +220,8 @@ def export(c, root, key, attempt=None, variant=None):
         json.dump(report, out, ensure_ascii=False, indent=2)
     return {
         "files": len(files),
-        "missing": len(missing),
+        "unique_files": len(by_digest),
+        "missing": missing_count,
         "report_path": str(path),
         "report": path.relative_to(root.resolve()).as_posix(),
     }

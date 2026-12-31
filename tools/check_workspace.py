@@ -47,7 +47,9 @@ def main():
         env["PATH"] = os.pathsep.join([str(host / "tools"), str(host / ".cache/cuda-whisper/bin"), env["PATH"]])
         codes = []
         for side, binary, source, cases in (
-            ("a", "python-a/Scripts/python3.exe", "engines/a/src", ["tests", "workbench/tests"]),
+            ("a", "python-a/Scripts/python3.exe", "engines/a/src",
+             ["tests", "workbench/tests", "--ignore=tests/b"]),
+            ("b", "python-b/Scripts/python.exe", "engines/b", ["tests/b"]),
         ):
             sources = [str(lab / source)]
             if side == "a":  # desk publication tests exercise both stores

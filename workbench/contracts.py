@@ -292,6 +292,22 @@ def version(item):
     return item["variant"]
 
 
+def display_status(status, attempts):
+    """Clarify the result without changing audit or scheduler state."""
+    if status != "部分交付" or any(a["state"] != "done" for a in attempts):
+        return status
+    for a in attempts:
+        if a["live"].get("native") == "failed":
+            return "部分交付（高光失败）" if a["side"] == "b" else "部分交付（混剪失败）"
+    for a in attempts:
+        live = a["live"]
+        if not live.get("ready") or live["ready"] != live.get("expected"):
+            return status
+        if a["side"] == "b" and (not live.get("target") or live.get("selected") != live["target"]):
+            return status
+    return "已交足，有告警"
+
+
 def outcome(attempts):
     states = {a["state"] for a in attempts}
     if not states:

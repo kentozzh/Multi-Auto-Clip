@@ -274,7 +274,7 @@ def main():
             original = (args.source / e["original"]).resolve()
             if (
                 original.parent != args.source.resolve()
-                or checksum(original) != e["sha256"]
+                or checksum(original) != e.get("original_sha256", e["sha256"])
             ):
                 raise Gate("原片不符")
     files = data["files"]

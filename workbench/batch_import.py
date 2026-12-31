@@ -147,8 +147,10 @@ def _collect(c, row, ep, roots, now):
             raise StoreError("SOURCE_CHANGED")
         path = db.sources / master / f"{index}.media"
         info = _local(c, key, index, path, (db.sources,), check_file(path, (db.sources,), None), op["id"])
-        if info["sha256"] != _receipts(db, master)[index]["sha256"]:
+        parent_receipt = _receipts(db, master)[index]
+        if info["sha256"] != parent_receipt["sha256"]:
             raise StoreError("SOURCE_CHANGED")
+        intake.bind_receipt(info, parent_receipt)
     else:
         if local:
             delay = claim_transfer_attempt(db, op["id"], now)["delay"]
@@ -193,7 +195,7 @@ def _advance(c, row, roots, now):
             return _collect(c, row, ep, roots, now)
 
     for ep in plan["episodes"]:
-        ep["sha256"] = receipts[ep["episode_index"]]["sha256"]
+        intake.bind_receipt(ep, receipts[ep["episode_index"]])
     if len({ep["sha256"] for ep in plan["episodes"]}) != len(plan["episodes"]):
         raise StoreError("INVALID_SOURCE")
     published = intake.publish(folder, plan, library=c.library)

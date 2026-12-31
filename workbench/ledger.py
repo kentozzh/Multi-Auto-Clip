@@ -9,7 +9,7 @@ from contextlib import closing, contextmanager
 from uuid import uuid4
 
 from .batch_store import migrate
-from .contracts import identifier, outcome
+from .contracts import display_status, identifier, outcome
 from .intake import Gate
 
 
@@ -368,7 +368,8 @@ class Ledger:
                     ORDER BY created DESC, rowid DESC LIMIT ? OFFSET ?
                 )
                 SELECT r.*, a.side, a.state, a.finished, a.first AS first_ready, json_extract(a.live,
-                    '$.ready','$.partial','$.empty','$.errors') AS stats
+                    '$.ready','$.partial','$.empty','$.errors','$.native','$.expected',
+                    '$.selected','$.target') AS stats
                 FROM recent r LEFT JOIN attempts a ON a.task=r.id
                     AND a.attempt=(SELECT max(attempt) FROM attempts
                                    WHERE task=r.id AND side=a.side)
@@ -383,10 +384,11 @@ class Ledger:
                     "submitted": row["submitted"], "first_sent": row["first_sent"],
                 })
                 if row["side"]:
-                    ready, partial, empty, errors = json.loads(row["stats"])
+                    ready, partial, empty, errors, native, expected, selected, target = json.loads(row["stats"])
                     live = dict(ready=ready, partial=partial is None or partial,
+                                native=native, expected=expected, selected=selected, target=target,
                                 empty=empty, errors=errors)
-                    item["latest"].append(dict(state=row["state"], first=row["first_ready"], live=live,
+                    item["latest"].append(dict(side=row["side"], state=row["state"], first=row["first_ready"], live=live,
                                                finished=row["finished"]))
                     item["ready"] += ready or 0
                     item["sides"][row["side"]] = row["state"]
@@ -394,6 +396,7 @@ class Ledger:
                 latest = item.pop("latest")
                 item["timing"] = batch_timing(item.pop("submitted"), item.pop("first_sent"), latest)
                 item["status"] = outcome(latest) if item["sealed"] else "待补素材"
+                item["display_status"] = display_status(item["status"], latest)
             items = list(result.values())
             if page is None:
                 return items

@@ -13,6 +13,7 @@ from .delivery import identity
 from .intake import checksum, stamp
 from .output import directory, output_root
 from .progress import metrics
+from .prefix import OPENING_MS
 
 _RULE = {"mix": "enhanced-1", "highlights": "highlights-1"}
 _SIDE = {"mix": "a", "highlights": "b"}
@@ -279,6 +280,10 @@ def _decide(plan, unit, span, attempts, claims, names, archives):
         try:
             if isinstance(a["live"], str):
                 a["live"] = json.loads(a["live"])
+            # Older receipts prove delivery but not separation from the episode opening.
+            if ("prefixed" in unit.get("variants", ())
+                    and a["live"].get("timings", {}).get("prefix_guard_ms") != OPENING_MS):
+                continue
             result = _delivery(a, unit, names, archives)
             if "metrics" not in a:
                 a["metrics"] = metrics(a)

@@ -27,6 +27,7 @@ from .retention import cancel_draft
 from .source_clock import previous_issues, source_issues
 from .delivery import deliver, export, recover_archives
 from .intake import (
+    bind_receipt,
     MAX_SHEET,
     Changed,
     checksum,
@@ -488,7 +489,7 @@ def create(c, root, port, *, api_key=None, base=None):
                     i = ep["episode_index"]
                     if i not in receipts:
                         raise Gate(f"第 {i} 集缺少接收记录，请补传")
-                    ep["sha256"] = receipts[i]["sha256"]
+                    bind_receipt(ep, receipts[i])
                 try:
                     db.seal(
                         key, publish(db.sources / key, r["plan"], library=c.library)

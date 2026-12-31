@@ -5,7 +5,7 @@ import os
 import threading
 from uuid import uuid4
 
-from .intake import Gate, checksum, draft, probe, publish, stamp
+from .intake import Gate, bind_receipt, checksum, draft, probe, publish, stamp
 from .native import ROOT
 
 
@@ -215,7 +215,8 @@ class Library:
             src = self.db.sources / key / f"{i}.media"
             dest = self.db.sources / task / src.name
             self.attach(src, dest, i, e["size"], e["sha256"], origin=key)
-            ep.update(sha256=e["sha256"], original=e["original"])
+            bind_receipt(ep, e)
+            ep["original"] = e["original"]
             self.db.record(
                 task, "received", index=i, sha256=e["sha256"], size=e["size"]
             )

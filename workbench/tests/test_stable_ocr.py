@@ -7,6 +7,46 @@ from types import SimpleNamespace as Info
 import pytest
 
 
+def test_cut_filter_preserves_frames_and_strict_validation():
+    from auto_clip.enhanced import ocr, ocr_pool
+    from workbench.stable_ocr import accelerated
+
+    original = ocr_pool.verify
+    req = dict(kind="cut", tasks=["file", "0", 0, 1000])
+    req["id"] = ocr_pool.request_id(req)
+    rows = [[0, [["  ", .60], ["word", .96]]], [250, [["word", .96]]], [500, [[" ", .56]]]]
+    with accelerated(True, eligible=lambda _: True):
+        checked = ocr_pool.verify({"id": req["id"], "rows": rows}, req)
+        assert checked == [[0, [["word", .96]]], [250, [["word", .96]]], [500, []]]
+        assert ocr.stable_lines(checked, 1000) == [(0, 500, "word")]
+        for line in ([" ", 1.1], [" ", float("nan")], [" ", True], ["", .5], [None, .8], [" "]):
+            with pytest.raises(RuntimeError):
+                ocr_pool.verify({"id": req["id"], "rows": [[0, [line]]]}, req)
+        with pytest.raises(RuntimeError):
+            ocr_pool.verify({"id": "wrong", "rows": rows}, req)
+        scene = dict(kind="scene", tasks=[["file", [[0, "1/2"]]]])
+        scene["id"] = ocr_pool.request_id(scene)
+        with pytest.raises(RuntimeError):
+            ocr_pool.verify({"id": scene["id"], "rows": [[0, "1/2", [[" ", .5]]]]}, scene)
+    assert ocr_pool.verify is original
+
+
+def test_failed_cut_reports_timing_without_logging_input(monkeypatch, caplog):
+    from auto_clip.enhanced import boundaries
+    from workbench.stable_ocr import accelerated
+
+    def expired(*args):
+        raise TimeoutError("private-path")
+
+    monkeypatch.setattr(boundaries, "_recognize", expired)
+    source = Info(episode=Info(episode_index=17))
+    with accelerated(True, eligible=lambda _: True), pytest.raises(TimeoutError):
+        boundaries._recognize(source, 11979, datetime.now(UTC), None, None, None)
+    assert "TimeoutError" in caplog.text and "11979" in caplog.text
+    assert "remaining_ms=" in caplog.text and "private-path" not in caplog.text
+    assert boundaries._recognize is expired
+
+
 def test_release_contains_ocr_adapter_without_global_render_switch(tmp_path):
     import runpy
     from tools.maac import stage_ui

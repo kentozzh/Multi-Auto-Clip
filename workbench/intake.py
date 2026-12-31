@@ -244,6 +244,8 @@ def checksum(path):
 
 
 def receive(folder, index, blocks, expected=None, observe=None, *, library=None):
+    from .tail import repair
+
     if expected is not None and not 0 < expected <= MAX_FILE:
         raise Gate(f"第 {index} 集大小无效")
     dest = folder / f"{index}.media"
@@ -283,16 +285,30 @@ def receive(folder, index, blocks, expected=None, observe=None, *, library=None)
                 raise Gate(f"第 {index} 集接收不完整")
             out.flush()
             os.fsync(out.fileno())
+        digest = h.hexdigest()
+        provenance = {}
+        if repair(temp):
+            provenance = {"original_sha256": digest, "original_size": n}
+            n = temp.stat().st_size
+            if not 0 < n <= MAX_FILE or n + prior > MAX_TOTAL:
+                raise Gate(f"第 {index} 集超出大小限制")
+            digest = checksum(temp)
         if library:
-            duration = library.duration(folder.name, temp, index, h.hexdigest(), n)
-            library.attach(temp, dest, index, n, h.hexdigest())
+            duration = library.duration(folder.name, temp, index, digest, n)
+            library.attach(temp, dest, index, n, digest)
         else:
             duration = probe(temp, index)
             os.link(temp, dest)
     finally:
         temp.unlink(missing_ok=True)
     dest.chmod(stat.S_IREAD)
-    return {"size": n, "sha256": h.hexdigest(), "duration": duration}
+    return {"size": n, "sha256": digest, "duration": duration, **provenance}
+
+
+def bind_receipt(episode, receipt):
+    episode["sha256"] = receipt["sha256"]
+    if "original_sha256" in receipt:
+        episode.update(original_sha256=receipt["original_sha256"], original_size=receipt["original_size"])
 
 
 def probe(path, index):
@@ -356,6 +372,8 @@ def publish(folder, plan, max_seconds=600, *, library=None):
         index = e["episode_index"]
         info = inspect(folder, index, e.get("sha256"), library)
         episodes.append({**e, **info})
+        if "original_sha256" in e:
+            warnings.append(f"第 {index} 集已在导入副本中移除一帧时间戳和像素均相同的重复尾帧，原文件未变。")
         if info["duration"] > max_seconds:
             warnings.append(
                 f"第 {index} 集超过 A 的 {max_seconds} 秒限制，由引擎正式判定"

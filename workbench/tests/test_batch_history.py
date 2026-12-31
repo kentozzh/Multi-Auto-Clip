@@ -32,7 +32,7 @@ def request_plan():
     return dict(sealed("renamed"), device="cpu", bindings=dict(a="cpu-a", b="cpu-b"))
 
 
-def web(home, unit=MIX, *, active=False, job="job", device="gpu"):
+def web(home, unit=MIX, *, active=False, job="job", device="gpu", guarded=True):
     db = Ledger(home)
     plan = sealed()
     key = db.add(plan)
@@ -51,6 +51,7 @@ def web(home, unit=MIX, *, active=False, job="job", device="gpu"):
                               download_url=f"/jobs/{job}/artifacts/clip.mp4")])
     else:
         raw = dict(id=job, job_id=job, first_index=1, sources=[e["name"] for e in plan["episodes"]],
+                   timings={"prefix_guard_ms": 15000} if guarded else {},
                    highlight_count=unit["target"], variants=unit["variants"], state="completed",
                    highlights=[dict(rank=i, outputs={
                        v: dict(state="ready", download_path=f"/episodes/{job}/outputs/{i}/{v}")
@@ -89,6 +90,12 @@ def test_cross_device_history(homes):
     assert gpu.file.read_bytes() == before
     gpu.file.write_bytes(b"broken")
     assert history.find_work(homes, plan, MIX)["action"] == "conflict"
+
+
+def test_old_unguarded_prefix_is_not_reused(homes):
+    web(homes["gpu"], BOTH, guarded=False)
+    assert history.find_work(homes, request_plan(), BOTH)["action"] == "produce"
+    assert history.find_work(homes, request_plan(), dict(BOTH, variants=["highlight"]))["action"] == "reuse"
 
 
 def test_highlight_target_and_variants(homes):

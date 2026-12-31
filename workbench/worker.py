@@ -45,10 +45,14 @@ def main():
         from clipper import web
 
         install_b(web, home)
-        if REVIEW and home.name == "desk-v1" and not policy:
-            from clipper import batch
-            from .prefix import install
-            install(batch, home, pipeline="B02" in flags)
+        from clipper import batch
+        from .prefix import OPENING_MS, install
+        # The native store keys submissions on the CLIPPER_* configuration.
+        # Do not return a pre-guard batch when the desk requests a fresh cut.
+        os.environ["CLIPPER_PREFIX_GUARD_MS"] = str(OPENING_MS)
+        os.environ["CLIPPER_DESK_SELECTION_REVISION"] = "2"
+        background = REVIEW and home.name == "desk-v1" and not policy
+        install(batch, home, pipeline=background and "B02" in flags, background=background)
     app, store, match = adapter.build(side, home, quota) if quota else adapter.build(side, home)
     if side == "a":
         install_a(store, home)
@@ -103,12 +107,12 @@ def main():
 
             options["registry_pool"] = registry_pool(quota)
         from .source_clock import guard
-        from .mix import scheduling
+        from .mix import scheduling, track_enhancement
         from .prefix import relay_batch
         from .stable_ocr import accelerated
         from .verified_overlap import parallel_checks
 
-        with (guard(REVIEW), scheduling("A03" in flags), parallel_checks(relay, home=home, shared=True),
+        with (guard(REVIEW), track_enhancement(), scheduling("A03" in flags), parallel_checks(relay, home=home, shared=True),
               accelerated(relay, eligible=lambda batch: relay_batch(home, "a", batch), decode=True)):
             asyncio.run(_serve_with_worker(server, store, **options))
     else:

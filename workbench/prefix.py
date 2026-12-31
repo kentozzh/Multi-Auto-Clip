@@ -9,6 +9,21 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from .intake import checksum
+from .highlight import Quality
+
+OPENING_MS = 15_000
+
+
+class _OpeningOverlap(Exception):
+    """Reject this nomination without treating it as a model/service failure."""
+
+
+def touches_opening(timeline, start):
+    # A prefix is followed by its first source episode, not always episode 1.
+    for track in timeline.tracks:
+        if track.start <= start < track.end:
+            return start - track.start < OPENING_MS
+    raise ValueError("Prefix starts outside its source episode")
 
 
 def relay_batch(home, side, batch_id):
@@ -153,7 +168,7 @@ def pipeline_for(job, workers, count, observe):
         return False
 
 
-def install(module, home, *, pipeline=False):
+def install(module, home, *, pipeline=False, background=True):
     """Adapt only the dedicated workbench process, preserving native stage ownership."""
     if pipeline:
         from .resources import snapshot
@@ -174,12 +189,12 @@ def install(module, home, *, pipeline=False):
 
         module.map_windows = windows
 
-    class DeskBatch(module.Batch):
+    class DeskBatch(Quality, module.Batch):
         ahead = None
         prior = None
 
         def select(self, evidence, directory):
-            if not self.queue.enabled or not allowed(home, self.job):
+            if not background or not self.queue.enabled or not allowed(home, self.job):
                 return super().select(evidence, directory)
             start = self.queue.start
             late = (pipeline and set(self.job.variants) == {"highlight", "prefixed"}
@@ -214,11 +229,48 @@ def install(module, home, *, pipeline=False):
                 finally:
                     self.queue.start = start
 
+        def _guard_opening(self, edit):
+            if "prefixed" in self.job.variants and touches_opening(self.timeline, edit.spans[0].start_ms):
+                raise _OpeningOverlap
+
+        def _check_preview(self, candidate, edit, *args, **kwargs):
+            # Tail QC cannot change an ineligible in-point. Skip the encode.
+            self._guard_opening(edit)
+            return super()._check_preview(candidate, edit, *args, **kwargs)
+
+        def inspect(self, candidate, edit, *args, **kwargs):
+            # Alignment, dialogue restoration and repairs may all move the in-point.
+            # Check the actual cut before accepting even a cached review.
+            self._guard_opening(edit)
+            return super().inspect(candidate, edit, *args, **kwargs)
+
+        def _decision(self):
+            decision = super()._decision()
+            if decision and "prefixed" in self.job.variants:
+                for pick in decision.highlights:
+                    if touches_opening(self.timeline, (pick.spans or [pick])[0].start_ms):
+                        return None
+            return decision
+
+        def publish(self, results):
+            if "prefixed" in self.job.variants:
+                for row in results["highlights"]:
+                    start = (row.get("spans") or [row])[0]["start_ms"]
+                    if touches_opening(self.timeline, start):
+                        raise ValueError("高光与起始集开场重叠，无法发布接原片版")
+                self.timings["prefix_guard_ms"] = OPENING_MS
+            return super().publish(results)
+
         def _screen_pick(self, candidate, evidence, directory, chosen, *args, **kwargs):
             self.prior = chosen[-1] if chosen else None
             self.finished = Event()
             try:
                 return super()._screen_pick(candidate, evidence, directory, chosen, *args, **kwargs)
+            except _OpeningOverlap:
+                self.timings["opening_skips"] = self.timings.get("opening_skips", 0) + 1
+                if len(getattr(candidate, "events", ())) == 1 and not kwargs.get("optional"):
+                    self.opening_events[candidate.events[0]] = None
+                return None
             finally:
                 self.finished.set()
 

@@ -144,6 +144,8 @@ def metrics(attempt):
 
 
 def dashboard(row, compact=False):
+    from .contracts import display_status
+    row["display_status"] = display_status(row["status"], row["latest"])
     for attempt in row["attempts"]:
         attempt["metrics"] = metrics(attempt)
         if compact:

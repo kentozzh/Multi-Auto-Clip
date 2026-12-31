@@ -314,6 +314,10 @@ def _narrative(report):
         lines.append("尚未最终结算。")
     if any(i["code"] == "SUBMISSION_UNKNOWN" and i.get("state") == "open" for i in report["issues"]):
         lines.append("未知回执保留占用，只能核实原操作。")
+    if any("HISTORY_CONFLICT" in row["reasons"] for row in report["series"]):
+        lines.append("存在历史冲突，相关制作已跳过。")
+    if any(i["code"] == "SUBMISSION_REJECTED" and i.get("state") == "open" for i in report["issues"]):
+        lines.append("存在提交被拒的操作，请先核对原批次。")
     return "".join(lines)
 
 

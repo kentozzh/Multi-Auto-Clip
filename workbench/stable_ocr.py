@@ -1,11 +1,32 @@
 """Two isolated native OCR workers, leased only to one active series at a time."""
 
 import asyncio
+import logging
+import time
 from contextlib import ExitStack, asynccontextmanager, contextmanager
 from contextvars import ContextVar
 
 from .mix import scheduling
 from .decode import routing
+
+
+def _blank(line):
+    # Paddle sometimes emits whitespace instead of an empty detection list.
+    # Leave invalid scores, empty strings and malformed rows for native rejection.
+    return (isinstance(line, list) and len(line) == 2
+            and isinstance(line[0], str) and line[0].isspace()
+            and type(line[1]) in (int, float) and 0 <= line[1] <= 1)
+
+
+def _cut_reply(reply):
+    rows = reply.get("rows")
+    if not isinstance(rows, list):
+        return reply
+    return dict(reply, rows=[
+        [row[0], [line for line in row[1] if not _blank(line)]]
+        if isinstance(row, list) and len(row) == 2 and isinstance(row[1], list) else row
+        for row in rows
+    ])
 
 
 def workers():
@@ -21,6 +42,11 @@ def workers():
             # Do not let subsequent jobs queue behind a missing lane.
             if row["status"] == "ocr_unavailable":
                 self.damaged = True
+                logging.getLogger(__name__).warning(
+                    "OCR worker unavailable kind=%s combo=%s queue_ms=%.0f total_ms=%.0f",
+                    row["kind"], row["combo"], 1000 * row["queue"],
+                    1000 * row.get("total", row["queue"]),
+                )
             record("ocr_lane", **row)
 
     return Pool(2, None, profiles=True, masks=performance_masks(2))
@@ -75,6 +101,7 @@ def accelerated(enabled, *, eligible, factory=workers, render=True, decode=False
         yield
         return
     from auto_clip.jobs import enhanced, enhanced_delivery
+    from auto_clip.enhanced import boundaries, ocr_pool
     from auto_clip.phase0 import record
 
     session = Session(factory)
@@ -82,6 +109,25 @@ def accelerated(enabled, *, eligible, factory=workers, render=True, decode=False
     execute = enhanced.execute_enhanced
     flags = enhanced.enabled
     delivery_flags = enhanced_delivery.enabled
+    native_verify = ocr_pool.verify
+    native_recognize = boundaries._recognize
+
+    def recognize(source, ms, deadline_at, *args):
+        started = time.monotonic()
+        try:
+            return native_recognize(source, ms, deadline_at, *args)
+        except (OSError, ValueError, RuntimeError) as exc:
+            logging.getLogger(__name__).warning(
+                "OCR cut failed episode=%s ms=%s error=%s elapsed_ms=%.0f remaining_ms=%.0f",
+                source.episode.episode_index, ms, type(exc).__name__,
+                1000 * (time.monotonic() - started), 1000 * (deadline_at.timestamp() - time.time()),
+            )
+            raise
+
+    def verify(reply, request):
+        if request["kind"] == "cut":
+            reply = _cut_reply(reply)
+        return native_verify(reply, request)
 
     def scoped(option):
         return overlap.get() if option == "A03" else flags(option)
@@ -103,11 +149,15 @@ def accelerated(enabled, *, eligible, factory=workers, render=True, decode=False
                 overlap.reset(token)
 
     with scheduling(render), routing(decode) as decode_job:
+        ocr_pool.verify = verify
+        boundaries._recognize = recognize
         enhanced.enabled = enhanced_delivery.enabled = scoped
         enhanced.execute_enhanced = run
         try:
             yield
         finally:
+            ocr_pool.verify = native_verify
+            boundaries._recognize = native_recognize
             enhanced.execute_enhanced = execute
             enhanced.enabled = flags
             enhanced_delivery.enabled = delivery_flags

@@ -116,6 +116,8 @@ def test_global_ranking_across_pages(tmp_path):
 def high_films(c, op, reply):
     from hashlib import sha256
 
+    from workbench.prefix import OPENING_MS
+    reply.setdefault("timings", {})["prefix_guard_ms"] = OPENING_MS
     job = reply["job_id"]
     outputs = {}
     home = c.db.root
@@ -126,10 +128,10 @@ def high_films(c, op, reply):
         con.execute("CREATE TABLE episodes(id,batch_id)")
         con.execute("CREATE TABLE checkpoints(job_id,stage,payload)")
         con.execute("INSERT INTO episodes VALUES(?,?)", (job, reply["id"]))
-        layout = dict(ends=[1000*n for n in range(1, 16)], tracks=[dict(number=1, start=0, end=1000)])
+        layout = dict(ends=[20000*n for n in range(1, 16)], tracks=[dict(number=1, start=0, end=20000)])
         digest = sha256(json.dumps(layout, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         ctx = dict(inputs=[], layout=digest)
-        pick = dict(start_ms=0, end_ms=900, quality_score=91)
+        pick = dict(start_ms=16000, end_ms=16900, quality_score=91)
         for stage, data in (("merge", layout), ("decision", dict(highlights=[pick]))):
             record = dict(state="ready", context=ctx, data=data)
             con.execute("INSERT INTO checkpoints VALUES(?,?,?)", (job, stage, json.dumps(record)))

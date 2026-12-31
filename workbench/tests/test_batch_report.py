@@ -120,7 +120,7 @@ def test_owned_followed_reused_and_paginated(tmp_path, late):
     _, last = reserve(c, producer, 153)
     reply = replies["/batches/" + last["origin"]["batch"]]
     high_films(c, last, reply)
-    reply.update(price("0.65", 4))
+    reply["timings"].update(price("0.65", 4)["timings"])
     c.step(170)
     for t in (producer, sub):
         assert verify_outputs(c, t, 171)["state"] == "completed"

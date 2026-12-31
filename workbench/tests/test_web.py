@@ -81,6 +81,22 @@ def test_refresh_terminal_does_not_lose_usage(desk, monkeypatch):
     assert sum(e["type"] == "sending" for e in c.db.events(key)) == 2
 
 
+def test_repaired_upload_retains_both_fingerprints(desk, tmp_path):
+    from .test_tail import sample
+    from workbench.intake import checksum
+
+    api, c = desk
+    raw = sample(tmp_path / "source.mp4")
+    key = api.post("/api/new", json={"title": "剧", "names": ["1.mp4"]}).json()["id"]
+    receipt = api.put(f"/api/{key}/episode/1", content=raw).json()
+    plan = api.post(f"/api/{key}/seal").json()["plan"]
+    ep, = plan["episodes"]
+    assert receipt["original_sha256"] == ep["original_sha256"] == checksum(tmp_path / "source.mp4")
+    assert ep["sha256"] == checksum(c.db.sources / key / "1.media") != ep["original_sha256"]
+    assert ep["original_size"] == len(raw)
+    assert plan["warnings"]
+
+
 def test_seal_rejects_swapped_upload(desk):
     api, c = desk
     key = api.post("/api/new", json={"title": "剧", "names": ["1.mp4"]}).json()["id"]
